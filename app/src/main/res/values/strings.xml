@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">DoriSnooze</string>
+    <string name="alarm_ringing_title">DoriSnooze</string>
+    <string name="alarm_ringing_body">O alarme está a tocar — completa a tarefa para desligar</string>
+</resources>
