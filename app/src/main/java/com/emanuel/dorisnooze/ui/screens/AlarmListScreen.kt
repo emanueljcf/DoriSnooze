@@ -23,14 +23,23 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.emanuel.dorisnooze.data.Alarm
+import kotlinx.coroutines.delay
+import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
 import java.util.Calendar
+import java.util.Locale
+import java.util.TimeZone
 
 private val DAY_LABELS = mapOf(
     Calendar.MONDAY to "Seg", Calendar.TUESDAY to "Ter", Calendar.WEDNESDAY to "Qua",
@@ -53,10 +62,44 @@ fun AlarmListScreen(
         },
     ) { padding ->
         LazyColumn(modifier = Modifier.fillMaxSize().padding(padding)) {
+            item { ClockHeader() }
+            item {
+                Text(
+                    "Alarmes",
+                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                )
+            }
             items(alarms, key = { it.id }) { alarm ->
                 AlarmRow(alarm, onClick = { onEditAlarm(alarm.id) }, onToggle = { viewModel.toggle(alarm, it) }, onDelete = { viewModel.delete(alarm) })
             }
         }
+    }
+}
+
+@Composable
+private fun ClockHeader() {
+    var now by remember { mutableStateOf(LocalDateTime.now()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            now = LocalDateTime.now()
+            delay(1000)
+        }
+    }
+    val timeFormatter = remember { DateTimeFormatter.ofPattern("HH:mm:ss") }
+    val dateFormatter = remember { DateTimeFormatter.ofPattern("EEEE, d MMMM", Locale("pt", "PT")) }
+    val timeZoneLabel = remember { TimeZone.getDefault().getDisplayName(false, TimeZone.SHORT) }
+
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(top = 32.dp, bottom = 16.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(now.format(timeFormatter), style = MaterialTheme.typography.displayLarge)
+        Text(
+            now.format(dateFormatter).replaceFirstChar { it.uppercase() },
+            style = MaterialTheme.typography.titleMedium,
+        )
+        Text(timeZoneLabel, style = MaterialTheme.typography.bodySmall)
     }
 }
 

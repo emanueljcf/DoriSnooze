@@ -6,6 +6,7 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.media.AudioAttributes
+import android.media.AudioManager
 import android.media.MediaPlayer
 import android.media.RingtoneManager
 import android.os.Build
@@ -33,6 +34,7 @@ class AlarmRingingService : Service() {
     private var wakeLock: PowerManager.WakeLock? = null
     private val scope = CoroutineScope(Dispatchers.Default)
     private var rampJob: Job? = null
+    private var previousAlarmStreamVolume: Int? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -62,12 +64,27 @@ class AlarmRingingService : Service() {
             .apply { acquire(10 * 60 * 1000L) }
 
         startForeground(NOTIFICATION_ID, buildNotification(alarmId))
+        forceAlarmStreamToMax()
 
         scope.launch {
             val alarm = AppDatabase.get(applicationContext).alarmDao().getById(alarmId)
             playSound(alarm?.volumeRampSeconds ?: 20)
             if (alarm?.vibrate != false) startVibration()
         }
+    }
+
+    private fun forceAlarmStreamToMax() {
+        val audioManager = getSystemService(AudioManager::class.java)
+        previousAlarmStreamVolume = audioManager.getStreamVolume(AudioManager.STREAM_ALARM)
+        val max = audioManager.getStreamMaxVolume(AudioManager.STREAM_ALARM)
+        audioManager.setStreamVolume(AudioManager.STREAM_ALARM, max, 0)
+    }
+
+    private fun restoreAlarmStreamVolume() {
+        previousAlarmStreamVolume?.let {
+            getSystemService(AudioManager::class.java).setStreamVolume(AudioManager.STREAM_ALARM, it, 0)
+        }
+        previousAlarmStreamVolume = null
     }
 
     private fun playSound(rampSeconds: Int) {
@@ -82,18 +99,24 @@ class AlarmRingingService : Service() {
             )
             setDataSource(applicationContext, uri)
             isLooping = true
-            setVolume(0.1f, 0.1f)
+            setVolume(0.3f, 0.3f)
             prepare()
             start()
+        }
+
+        if (rampSeconds <= 0) {
+            mediaPlayer?.setVolume(1f, 1f)
+            return
         }
 
         rampJob = scope.launch {
             val steps = (rampSeconds * 2).coerceAtLeast(1)
             for (i in 1..steps) {
-                val v = (0.1f + 0.9f * i / steps).coerceAtMost(1f)
+                val v = (0.3f + 0.7f * i / steps).coerceAtMost(1f)
                 mediaPlayer?.setVolume(v, v)
                 delay(500)
             }
+            mediaPlayer?.setVolume(1f, 1f)
         }
     }
 
@@ -136,6 +159,7 @@ class AlarmRingingService : Service() {
         mediaPlayer = null
         vibrator?.cancel()
         wakeLock?.let { if (it.isHeld) it.release() }
+        restoreAlarmStreamVolume()
         _ringingAlarmId.value = null
         getSystemService(NotificationManager::class.java).cancel(NOTIFICATION_ID)
         stopForeground(STOP_FOREGROUND_REMOVE)
