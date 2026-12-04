@@ -13,26 +13,24 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.emanuel.dorisnooze.data.labelDisplayName
 import com.google.mlkit.vision.common.InputImage
-import com.google.mlkit.vision.objects.ObjectDetection
-import com.google.mlkit.vision.objects.defaults.ObjectDetectorOptions
+import com.google.mlkit.vision.label.ImageLabeling
+import com.google.mlkit.vision.label.defaults.ImageLabelerOptions
 
-private const val MIN_AREA_RATIO = 0.12f
+private const val CONFIDENCE_THRESHOLD = 0.6f
 
 @androidx.annotation.OptIn(ExperimentalGetImage::class)
-private class ObjectHuntAnalyzer(private val onDetected: (Boolean) -> Unit) : ImageAnalysis.Analyzer {
-    private val detector = ObjectDetection.getClient(
-        ObjectDetectorOptions.Builder()
-            .setDetectorMode(ObjectDetectorOptions.STREAM_MODE)
-            .enableMultipleObjects()
-            .build(),
+private class ObjectLabelAnalyzer(private val onLabels: (List<String>) -> Unit) : ImageAnalysis.Analyzer {
+    private val labeler = ImageLabeling.getClient(
+        ImageLabelerOptions.Builder().setConfidenceThreshold(CONFIDENCE_THRESHOLD).build(),
     )
 
     override fun analyze(imageProxy: ImageProxy) {
@@ -42,33 +40,27 @@ private class ObjectHuntAnalyzer(private val onDetected: (Boolean) -> Unit) : Im
             return
         }
         val image = InputImage.fromMediaImage(mediaImage, imageProxy.imageInfo.rotationDegrees)
-        val frameArea = (imageProxy.width * imageProxy.height).toFloat()
-        detector.process(image)
-            .addOnSuccessListener { objects ->
-                val found = objects.any { obj ->
-                    val box = obj.boundingBox
-                    (box.width().toFloat() * box.height().toFloat()) / frameArea > MIN_AREA_RATIO
-                }
-                onDetected(found)
-            }
+        labeler.process(image)
+            .addOnSuccessListener { labels -> onLabels(labels.map { it.text }) }
             .addOnCompleteListener { imageProxy.close() }
     }
 }
 
 @Composable
-fun ObjectHuntTaskScreen(holdSeconds: Int, onCompleted: () -> Unit) {
-    var heldMs by remember { mutableFloatStateOf(0f) }
-    var lastFrameTime by remember { mutableFloatStateOf(0f) }
+fun ObjectHuntTaskScreen(targetLabels: Set<String>, countRequired: Int, onCompleted: () -> Unit) {
+    var found by remember { mutableStateOf(setOf<String>()) }
+    var currentlySeen by remember { mutableStateOf<String?>(null) }
     val onCompletedState = rememberUpdatedState(onCompleted)
-    val targetMs = (holdSeconds.coerceAtLeast(1) * 1000).toFloat()
+    val needed = countRequired.coerceIn(1, targetLabels.size.coerceAtLeast(1))
 
     val analyzer = remember {
-        ObjectHuntAnalyzer { found ->
-            val now = System.currentTimeMillis().toFloat()
-            val delta = if (lastFrameTime == 0f) 0f else (now - lastFrameTime).coerceAtMost(500f)
-            lastFrameTime = now
-            heldMs = if (found) (heldMs + delta).coerceAtMost(targetMs) else 0f
-            if (heldMs >= targetMs) onCompletedState.value()
+        ObjectLabelAnalyzer { labels ->
+            currentlySeen = labels.firstOrNull()
+            val match = labels.firstOrNull { it in targetLabels && it !in found }
+            if (match != null) {
+                found = found + match
+                if (found.size >= needed) onCompletedState.value()
+            }
         }
     }
 
@@ -78,8 +70,16 @@ fun ObjectHuntTaskScreen(holdSeconds: Int, onCompleted: () -> Unit) {
                 modifier = Modifier.fillMaxWidth().padding(16.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Text("Aponta a câmara a um objeto qualquer perto de ti", style = MaterialTheme.typography.titleMedium)
-                LinearProgressIndicator(progress = { heldMs / targetMs }, modifier = Modifier.fillMaxWidth())
+                Text("Encontra $needed objetos diferentes", style = MaterialTheme.typography.titleMedium)
+                Text("${found.size} / $needed encontrados")
+                if (found.isNotEmpty()) {
+                    Text(
+                        "Já encontrados: " + found.joinToString(", ") { labelDisplayName(it) },
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+                currentlySeen?.let { Text("A ver: ${labelDisplayName(it)}", style = MaterialTheme.typography.labelSmall) }
+                LinearProgressIndicator(progress = { found.size.toFloat() / needed }, modifier = Modifier.fillMaxWidth())
             }
             Box(modifier = Modifier.fillMaxSize()) {
                 CameraXView(modifier = Modifier.fillMaxSize(), analyzer = analyzer)

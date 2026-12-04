@@ -53,7 +53,10 @@ sealed interface TaskConfig {
     }
 
     @Serializable
-    data class ObjectHunt(val holdSeconds: Int = 2) : TaskConfig {
+    data class ObjectHunt(
+        val targetLabels: Set<String> = DEFAULT_OBJECT_HUNT_LABELS,
+        val countRequired: Int = 3,
+    ) : TaskConfig {
         override val label get() = "Caça aos objetos"
     }
 }
