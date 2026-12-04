@@ -48,11 +48,6 @@ sealed interface TaskConfig {
     }
 
     @Serializable
-    data class BedMade(val referencePhotoPath: String? = null) : TaskConfig {
-        override val label get() = "Fazer a cama"
-    }
-
-    @Serializable
     data class ObjectHunt(
         val targetLabels: Set<String> = DEFAULT_OBJECT_HUNT_LABELS,
         val countRequired: Int = 3,

@@ -9,6 +9,8 @@ import com.emanuel.dorisnooze.data.Alarm
 import java.util.Calendar
 
 const val EXTRA_ALARM_ID = "alarm_id"
+const val EXTRA_SNOOZE_COUNT = "snooze_count"
+const val MAX_SNOOZES = 3
 
 object AlarmScheduler {
 
@@ -38,6 +40,29 @@ object AlarmScheduler {
 
         am.setAlarmClock(AlarmManager.AlarmClockInfo(triggerAt, showIntent), operation)
     }
+
+    fun scheduleSnooze(context: Context, alarmId: Long, snoozeMinutes: Int, nextSnoozeCount: Int) {
+        val am = context.getSystemService(AlarmManager::class.java)
+        val triggerAt = System.currentTimeMillis() + snoozeMinutes * 60_000L
+        val requestCode = snoozeRequestCode(alarmId)
+
+        val showIntent = PendingIntent.getActivity(
+            context, requestCode,
+            Intent(context, MainActivity::class.java),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val operation = PendingIntent.getBroadcast(
+            context, requestCode,
+            Intent(context, AlarmReceiver::class.java)
+                .putExtra(EXTRA_ALARM_ID, alarmId)
+                .putExtra(EXTRA_SNOOZE_COUNT, nextSnoozeCount),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+
+        am.setAlarmClock(AlarmManager.AlarmClockInfo(triggerAt, showIntent), operation)
+    }
+
+    private fun snoozeRequestCode(alarmId: Long) = (1_000_000 + alarmId).toInt()
 
     fun cancel(context: Context, alarmId: Long) {
         val am = context.getSystemService(AlarmManager::class.java)

@@ -50,14 +50,16 @@ class AlarmRingingService : Service() {
                     stopSelf()
                     return START_NOT_STICKY
                 }
-                startRinging(alarmId)
+                val snoozeCount = intent?.getIntExtra(EXTRA_SNOOZE_COUNT, 0) ?: 0
+                startRinging(alarmId, snoozeCount)
             }
         }
         return START_STICKY
     }
 
-    private fun startRinging(alarmId: Long) {
+    private fun startRinging(alarmId: Long, snoozeCount: Int) {
         _ringingAlarmId.value = alarmId
+        _ringingSnoozeCount.value = snoozeCount
 
         wakeLock = getSystemService(PowerManager::class.java)
             .newWakeLock(PowerManager.SCREEN_BRIGHT_WAKE_LOCK or PowerManager.ACQUIRE_CAUSES_WAKEUP, "dorisnooze:ring")
@@ -161,6 +163,7 @@ class AlarmRingingService : Service() {
         wakeLock?.let { if (it.isHeld) it.release() }
         restoreAlarmStreamVolume()
         _ringingAlarmId.value = null
+        _ringingSnoozeCount.value = 0
         getSystemService(NotificationManager::class.java).cancel(NOTIFICATION_ID)
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
@@ -179,8 +182,13 @@ class AlarmRingingService : Service() {
         private val _ringingAlarmId = MutableStateFlow<Long?>(null)
         val ringingAlarmId = _ringingAlarmId.asStateFlow()
 
-        fun start(context: Context, alarmId: Long) {
-            val intent = Intent(context, AlarmRingingService::class.java).putExtra(EXTRA_ALARM_ID, alarmId)
+        private val _ringingSnoozeCount = MutableStateFlow(0)
+        val ringingSnoozeCount = _ringingSnoozeCount.asStateFlow()
+
+        fun start(context: Context, alarmId: Long, snoozeCount: Int = 0) {
+            val intent = Intent(context, AlarmRingingService::class.java)
+                .putExtra(EXTRA_ALARM_ID, alarmId)
+                .putExtra(EXTRA_SNOOZE_COUNT, snoozeCount)
             context.startForegroundService(intent)
         }
 

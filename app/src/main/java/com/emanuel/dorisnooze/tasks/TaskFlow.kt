@@ -40,7 +40,6 @@ fun TaskFlow(tasks: List<TaskConfig>, onAllCompleted: () -> Unit) {
                 is TaskConfig.QrScan -> QrScanTaskScreen(task.targetCode, advance)
                 is TaskConfig.Photo -> PhotoTaskScreen("Tira uma foto do mesmo local", task.referencePhotoPath, advance)
                 is TaskConfig.Exercise -> ExerciseTaskScreen(task.exerciseType, task.reps, advance)
-                is TaskConfig.BedMade -> BedMadeTaskScreen(task.referencePhotoPath, advance)
                 is TaskConfig.ObjectHunt -> ObjectHuntTaskScreen(task.targetLabels, task.countRequired, advance)
             }
         }

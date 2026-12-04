@@ -11,15 +11,27 @@ import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.addCallback
 import androidx.activity.compose.setContent
-import androidx.compose.runtime.collectAsState
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import com.emanuel.dorisnooze.data.Alarm
 import com.emanuel.dorisnooze.data.AppDatabase
 import com.emanuel.dorisnooze.tasks.TaskFlow
@@ -55,6 +67,7 @@ class RingingActivity : ComponentActivity() {
         setContent {
             var alarm by remember { mutableStateOf<Alarm?>(null) }
             val ringingId by AlarmRingingService.ringingAlarmId.collectAsState()
+            val snoozeCount by AlarmRingingService.ringingSnoozeCount.collectAsState()
 
             androidx.compose.runtime.LaunchedEffect(alarmId) {
                 alarm = AppDatabase.get(applicationContext).alarmDao().getById(alarmId)
@@ -66,12 +79,26 @@ class RingingActivity : ComponentActivity() {
 
             DoriSnoozeTheme {
                 Surface(modifier = Modifier.fillMaxSize()) {
-                    Box(modifier = Modifier.fillMaxSize()) {
+                    Column(modifier = Modifier.fillMaxSize()) {
                         alarm?.let { a ->
-                            TaskFlow(tasks = a.taskConfigs) {
-                                completed = true
-                                AlarmRingingService.stop(applicationContext)
-                                finish()
+                            if (a.snoozeMinutes > 0 && snoozeCount < MAX_SNOOZES) {
+                                SnoozeBar(
+                                    minutes = a.snoozeMinutes,
+                                    remaining = MAX_SNOOZES - snoozeCount,
+                                    onSnooze = {
+                                        AlarmScheduler.scheduleSnooze(applicationContext, currentAlarmId, a.snoozeMinutes, snoozeCount + 1)
+                                        completed = true
+                                        AlarmRingingService.stop(applicationContext)
+                                        finish()
+                                    },
+                                )
+                            }
+                            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                                TaskFlow(tasks = a.taskConfigs) {
+                                    completed = true
+                                    AlarmRingingService.stop(applicationContext)
+                                    finish()
+                                }
                             }
                         }
                     }
@@ -108,5 +135,19 @@ class RingingActivity : ComponentActivity() {
     override fun onDestroy() {
         relaunchHandler.removeCallbacksAndMessages(null)
         super.onDestroy()
+    }
+}
+
+@Composable
+private fun SnoozeBar(minutes: Int, remaining: Int, onSnooze: () -> Unit) {
+    Card(modifier = Modifier.fillMaxWidth().padding(12.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(12.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text("Sonecas restantes: $remaining", style = MaterialTheme.typography.bodyMedium)
+            Button(onClick = onSnooze) { Text("Soneca $minutes min") }
+        }
     }
 }
