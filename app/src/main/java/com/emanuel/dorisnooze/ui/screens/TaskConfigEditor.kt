@@ -52,7 +52,8 @@ private fun defaultConfigFor(label: String): TaskConfig = when (label) {
     "qr" -> TaskConfig.QrScan(targetCode = "")
     "photo" -> TaskConfig.Photo()
     "exercise" -> TaskConfig.Exercise(ExerciseType.SQUAT)
-    else -> TaskConfig.BedMade()
+    "bed" -> TaskConfig.BedMade()
+    else -> TaskConfig.ObjectHunt()
 }
 
 @Composable
@@ -76,7 +77,7 @@ fun TaskConfigEditor(tasks: List<TaskConfig>, onChange: (List<TaskConfig>) -> Un
                 val options = listOf(
                     "math" to "Matemática", "memory" to "Jogo da memória", "shake" to "Abanar",
                     "type" to "Escrever frase", "qr" to "Scan de código", "photo" to "Foto de um local",
-                    "exercise" to "Exercício físico", "bed" to "Fazer a cama",
+                    "exercise" to "Exercício físico", "bed" to "Fazer a cama", "objecthunt" to "Caça aos objetos",
                 )
                 options.forEach { (key, display) ->
                     DropdownMenuItem(text = { Text(display) }, onClick = {
@@ -114,6 +115,7 @@ private fun TaskConfigCard(task: TaskConfig, onChange: (TaskConfig) -> Unit, onR
                     ExerciseTypePicker(task.exerciseType) { onChange(task.copy(exerciseType = it)) }
                     DifficultySlider(task.reps, 5, 40, step = 5, label = "Repetições") { onChange(task.copy(reps = it)) }
                 }
+                is TaskConfig.ObjectHunt -> DifficultySlider(task.holdSeconds, 1, 5, label = "Segundos a apontar") { onChange(task.copy(holdSeconds = it)) }
             }
         }
     }

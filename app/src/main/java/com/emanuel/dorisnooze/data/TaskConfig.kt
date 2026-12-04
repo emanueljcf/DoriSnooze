@@ -51,4 +51,9 @@ sealed interface TaskConfig {
     data class BedMade(val referencePhotoPath: String? = null) : TaskConfig {
         override val label get() = "Fazer a cama"
     }
+
+    @Serializable
+    data class ObjectHunt(val holdSeconds: Int = 2) : TaskConfig {
+        override val label get() = "Caça aos objetos"
+    }
 }
