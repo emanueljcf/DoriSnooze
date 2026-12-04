@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -35,6 +36,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.emanuel.dorisnooze.data.ExerciseType
+import com.emanuel.dorisnooze.data.OBJECT_HUNT_CATALOG
 import com.emanuel.dorisnooze.data.TaskConfig
 import com.emanuel.dorisnooze.tasks.CameraPermissionGate
 import com.emanuel.dorisnooze.tasks.CameraXView
@@ -115,7 +117,7 @@ private fun TaskConfigCard(task: TaskConfig, onChange: (TaskConfig) -> Unit, onR
                     ExerciseTypePicker(task.exerciseType) { onChange(task.copy(exerciseType = it)) }
                     DifficultySlider(task.reps, 5, 40, step = 5, label = "Repetições") { onChange(task.copy(reps = it)) }
                 }
-                is TaskConfig.ObjectHunt -> DifficultySlider(task.holdSeconds, 1, 5, label = "Segundos a apontar") { onChange(task.copy(holdSeconds = it)) }
+                is TaskConfig.ObjectHunt -> ObjectHuntConfigEditor(task, onChange)
             }
         }
     }
@@ -131,6 +133,32 @@ private fun DifficultySlider(value: Int, min: Int, max: Int, step: Int = 1, labe
             valueRange = min.toFloat()..max.toFloat(),
             steps = ((max - min) / step - 1).coerceAtLeast(0),
         )
+    }
+}
+
+@Composable
+private fun ObjectHuntConfigEditor(task: TaskConfig.ObjectHunt, onChange: (TaskConfig) -> Unit) {
+    Column {
+        DifficultySlider(task.countRequired, 1, 10, label = "Quantos objetos encontrar") { onChange(task.copy(countRequired = it)) }
+        Text(
+            "Objetos à escolha (${task.targetLabels.size} selecionados)",
+            style = MaterialTheme.typography.labelMedium,
+            modifier = Modifier.padding(top = 8.dp, bottom = 4.dp),
+        )
+        OBJECT_HUNT_CATALOG.forEach { (englishLabel, displayName) ->
+            val selected = englishLabel in task.targetLabels
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Checkbox(
+                    checked = selected,
+                    onCheckedChange = {
+                        val updated = task.targetLabels.toMutableSet()
+                        if (selected) updated.remove(englishLabel) else updated.add(englishLabel)
+                        onChange(task.copy(targetLabels = updated))
+                    },
+                )
+                Text(displayName)
+            }
+        }
     }
 }
 
