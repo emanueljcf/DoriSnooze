@@ -20,6 +20,7 @@ data class Alarm(
     val taskConfigs: List<TaskConfig> = listOf(TaskConfig.Math()),
     val vibrate: Boolean = true,
     val volumeRampSeconds: Int = 20,
+    val snoozeMinutes: Int = 10,
 ) {
     val isRepeating: Boolean get() = repeatDays.isNotEmpty()
 }
