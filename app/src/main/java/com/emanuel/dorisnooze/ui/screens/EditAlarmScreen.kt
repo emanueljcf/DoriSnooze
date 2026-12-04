@@ -114,13 +114,25 @@ fun EditAlarmScreen(alarmId: Long, onDone: () -> Unit, viewModel: AlarmViewModel
             )
 
             Text(
-                if (current.snoozeMinutes == 0) "Soneca: desativado" else "Soneca: ${current.snoozeMinutes} min (máx. 3 vezes)",
+                if (current.snoozeMinutes == 0 || current.maxSnoozes == 0) "Soneca: desativado"
+                else "Soneca: ${current.snoozeMinutes} min",
             )
             Slider(
                 value = current.snoozeMinutes.toFloat(),
                 onValueChange = { alarm = current.copy(snoozeMinutes = it.toInt()) },
                 valueRange = 0f..20f,
                 steps = 19,
+            )
+
+            Text(
+                if (current.snoozeMinutes == 0) "Nº de sonecas permitidas: —" else "Nº de sonecas permitidas: ${current.maxSnoozes}",
+            )
+            Slider(
+                value = current.maxSnoozes.toFloat(),
+                onValueChange = { alarm = current.copy(maxSnoozes = it.toInt()) },
+                valueRange = 0f..3f,
+                steps = 2,
+                enabled = current.snoozeMinutes > 0,
             )
 
             TaskConfigEditor(

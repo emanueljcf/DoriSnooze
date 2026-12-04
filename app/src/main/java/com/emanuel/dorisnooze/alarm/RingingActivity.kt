@@ -81,10 +81,10 @@ class RingingActivity : ComponentActivity() {
                 Surface(modifier = Modifier.fillMaxSize()) {
                     Column(modifier = Modifier.fillMaxSize()) {
                         alarm?.let { a ->
-                            if (a.snoozeMinutes > 0 && snoozeCount < MAX_SNOOZES) {
+                            if (a.snoozeMinutes > 0 && snoozeCount < a.maxSnoozes) {
                                 SnoozeBar(
                                     minutes = a.snoozeMinutes,
-                                    remaining = MAX_SNOOZES - snoozeCount,
+                                    remaining = a.maxSnoozes - snoozeCount,
                                     onSnooze = {
                                         AlarmScheduler.scheduleSnooze(applicationContext, currentAlarmId, a.snoozeMinutes, snoozeCount + 1)
                                         completed = true

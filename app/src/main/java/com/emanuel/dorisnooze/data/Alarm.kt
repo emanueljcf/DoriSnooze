@@ -21,6 +21,7 @@ data class Alarm(
     val vibrate: Boolean = true,
     val volumeRampSeconds: Int = 20,
     val snoozeMinutes: Int = 10,
+    val maxSnoozes: Int = 3,
 ) {
     val isRepeating: Boolean get() = repeatDays.isNotEmpty()
 }
