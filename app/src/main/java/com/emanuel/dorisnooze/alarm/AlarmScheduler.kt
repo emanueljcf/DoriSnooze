@@ -10,7 +10,8 @@ import java.util.Calendar
 
 const val EXTRA_ALARM_ID = "alarm_id"
 const val EXTRA_SNOOZE_COUNT = "snooze_count"
-const val MAX_SNOOZES = 3
+/** Hard cap on how many snoozes an alarm can allow; each alarm's own [Alarm.maxSnoozes] is clamped to this. */
+const val MAX_SNOOZES_LIMIT = 3
 
 object AlarmScheduler {
 
