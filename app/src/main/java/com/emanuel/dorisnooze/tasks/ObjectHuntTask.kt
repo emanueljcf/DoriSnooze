@@ -11,8 +11,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -24,13 +26,31 @@ import com.emanuel.dorisnooze.data.labelDisplayName
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.label.ImageLabeling
 import com.google.mlkit.vision.label.defaults.ImageLabelerOptions
+import com.google.mlkit.vision.objects.ObjectDetection
+import com.google.mlkit.vision.objects.defaults.ObjectDetectorOptions
 
-private const val CONFIDENCE_THRESHOLD = 0.6f
+// Lowered from the generic image-labeling default (0.6) because we now gate matches on a
+// foreground object actually being held up to the camera, which already cuts false positives.
+private const val LABEL_CONFIDENCE_THRESHOLD = 0.5f
+
+// A match only counts if some detected object's box covers at least this fraction of the frame,
+// i.e. something is being held close/centered rather than the label coming from background clutter.
+private const val MIN_OBJECT_AREA_FRACTION = 0.12f
+
+// Require the same label on this many consecutive analyzed frames before accepting it, to smooth
+// out single-frame misreads.
+private const val CONFIRM_FRAMES_REQUIRED = 3
 
 @androidx.annotation.OptIn(ExperimentalGetImage::class)
-private class ObjectLabelAnalyzer(private val onLabels: (List<String>) -> Unit) : ImageAnalysis.Analyzer {
+private class ObjectHuntAnalyzer(private val onCandidate: (String?) -> Unit) : ImageAnalysis.Analyzer {
     private val labeler = ImageLabeling.getClient(
-        ImageLabelerOptions.Builder().setConfidenceThreshold(CONFIDENCE_THRESHOLD).build(),
+        ImageLabelerOptions.Builder().setConfidenceThreshold(LABEL_CONFIDENCE_THRESHOLD).build(),
+    )
+    private val objectDetector = ObjectDetection.getClient(
+        ObjectDetectorOptions.Builder()
+            .setDetectorMode(ObjectDetectorOptions.STREAM_MODE)
+            .enableMultipleObjects()
+            .build(),
     )
 
     override fun analyze(imageProxy: ImageProxy) {
@@ -40,26 +60,58 @@ private class ObjectLabelAnalyzer(private val onLabels: (List<String>) -> Unit) 
             return
         }
         val image = InputImage.fromMediaImage(mediaImage, imageProxy.imageInfo.rotationDegrees)
-        labeler.process(image)
-            .addOnSuccessListener { labels -> onLabels(labels.map { it.text }) }
-            .addOnCompleteListener { imageProxy.close() }
+        val frameArea = (image.width * image.height).toFloat()
+
+        objectDetector.process(image)
+            .addOnSuccessListener { detected ->
+                val hasForegroundObject = detected.any { obj ->
+                    val box = obj.boundingBox
+                    (box.width() * box.height()).toFloat() / frameArea >= MIN_OBJECT_AREA_FRACTION
+                }
+                if (!hasForegroundObject) {
+                    onCandidate(null)
+                    imageProxy.close()
+                    return@addOnSuccessListener
+                }
+                labeler.process(image)
+                    .addOnSuccessListener { labels -> onCandidate(labels.firstOrNull()?.text) }
+                    .addOnFailureListener { onCandidate(null) }
+                    .addOnCompleteListener { imageProxy.close() }
+            }
+            .addOnFailureListener {
+                onCandidate(null)
+                imageProxy.close()
+            }
     }
 }
 
 @Composable
 fun ObjectHuntTaskScreen(targetLabels: Set<String>, countRequired: Int, onCompleted: () -> Unit) {
-    var found by remember { mutableStateOf(setOf<String>()) }
+    val needed = countRequired.coerceIn(1, targetLabels.size.coerceAtLeast(1))
+    val sequence = remember { targetLabels.shuffled().take(needed) }
+    var currentIndex by remember { mutableIntStateOf(0) }
+    var consecutiveMatches by remember { mutableIntStateOf(0) }
     var currentlySeen by remember { mutableStateOf<String?>(null) }
     val onCompletedState = rememberUpdatedState(onCompleted)
-    val needed = countRequired.coerceIn(1, targetLabels.size.coerceAtLeast(1))
+
+    fun advanceOrFinish() {
+        consecutiveMatches = 0
+        currentlySeen = null
+        if (currentIndex >= sequence.lastIndex) {
+            onCompletedState.value()
+        } else {
+            currentIndex++
+        }
+    }
 
     val analyzer = remember {
-        ObjectLabelAnalyzer { labels ->
-            currentlySeen = labels.firstOrNull()
-            val match = labels.firstOrNull { it in targetLabels && it !in found }
-            if (match != null) {
-                found = found + match
-                if (found.size >= needed) onCompletedState.value()
+        ObjectHuntAnalyzer { label ->
+            currentlySeen = label
+            if (label != null && label == sequence.getOrNull(currentIndex)) {
+                consecutiveMatches++
+                if (consecutiveMatches >= CONFIRM_FRAMES_REQUIRED) advanceOrFinish()
+            } else {
+                consecutiveMatches = 0
             }
         }
     }
@@ -70,16 +122,22 @@ fun ObjectHuntTaskScreen(targetLabels: Set<String>, countRequired: Int, onComple
                 modifier = Modifier.fillMaxWidth().padding(16.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Text("Encontra $needed objetos diferentes", style = MaterialTheme.typography.titleMedium)
-                Text("${found.size} / $needed encontrados")
-                if (found.isNotEmpty()) {
-                    Text(
-                        "Já encontrados: " + found.joinToString(", ") { labelDisplayName(it) },
-                        style = MaterialTheme.typography.bodySmall,
-                    )
+                Text("Mostra à câmara:", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    labelDisplayName(sequence[currentIndex]),
+                    style = MaterialTheme.typography.displaySmall,
+                )
+                Text("${currentIndex + 1} / ${sequence.size}")
+                currentlySeen?.let {
+                    Text("A ver: ${labelDisplayName(it)}", style = MaterialTheme.typography.labelSmall)
                 }
-                currentlySeen?.let { Text("A ver: ${labelDisplayName(it)}", style = MaterialTheme.typography.labelSmall) }
-                LinearProgressIndicator(progress = { found.size.toFloat() / needed }, modifier = Modifier.fillMaxWidth())
+                LinearProgressIndicator(
+                    progress = { currentIndex.toFloat() / sequence.size },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                TextButton(onClick = { advanceOrFinish() }) {
+                    Text("Saltar este objeto")
+                }
             }
             Box(modifier = Modifier.fillMaxSize()) {
                 CameraXView(modifier = Modifier.fillMaxSize(), analyzer = analyzer)

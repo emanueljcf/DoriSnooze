@@ -1,5 +1,6 @@
 package com.emanuel.dorisnooze.alarm
 
+import android.app.ActivityManager
 import android.app.KeyguardManager
 import android.content.Intent
 import android.os.Build
@@ -60,6 +61,7 @@ class RingingActivity : ComponentActivity() {
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 
         onBackPressedDispatcher.addCallback(this) { /* consume: back does nothing while ringing */ }
+        enterLockTaskIfNeeded()
 
         currentAlarmId = intent.getLongExtra(EXTRA_ALARM_ID, -1L)
         val alarmId = currentAlarmId
@@ -88,6 +90,7 @@ class RingingActivity : ComponentActivity() {
                                     onSnooze = {
                                         AlarmScheduler.scheduleSnooze(applicationContext, currentAlarmId, a.snoozeMinutes, snoozeCount + 1)
                                         completed = true
+                                        exitLockTaskIfNeeded()
                                         AlarmRingingService.stop(applicationContext)
                                         finish()
                                     },
@@ -96,6 +99,7 @@ class RingingActivity : ComponentActivity() {
                             Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                                 TaskFlow(tasks = a.taskConfigs) {
                                     completed = true
+                                    exitLockTaskIfNeeded()
                                     AlarmRingingService.stop(applicationContext)
                                     finish()
                                 }
@@ -118,21 +122,43 @@ class RingingActivity : ComponentActivity() {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        enterLockTaskIfNeeded()
+    }
+
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
         if (!completed) {
-            relaunchHandler.postDelayed({
+            // Lock task mode (started in onCreate/onResume) should already block Home/Recents;
+            // this is just a fallback in case it was denied on this device.
+            relaunchHandler.post {
                 if (!completed) {
                     val relaunch = Intent(this, RingingActivity::class.java)
                         .putExtra(EXTRA_ALARM_ID, currentAlarmId)
                         .setFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
                     startActivity(relaunch)
                 }
-            }, 350)
+            }
+        }
+    }
+
+    private fun enterLockTaskIfNeeded() {
+        val am = getSystemService(ActivityManager::class.java) ?: return
+        if (am.lockTaskModeState == ActivityManager.LOCK_TASK_MODE_NONE) {
+            runCatching { startLockTask() }
+        }
+    }
+
+    private fun exitLockTaskIfNeeded() {
+        val am = getSystemService(ActivityManager::class.java) ?: return
+        if (am.lockTaskModeState != ActivityManager.LOCK_TASK_MODE_NONE) {
+            runCatching { stopLockTask() }
         }
     }
 
     override fun onDestroy() {
+        exitLockTaskIfNeeded()
         relaunchHandler.removeCallbacksAndMessages(null)
         super.onDestroy()
     }

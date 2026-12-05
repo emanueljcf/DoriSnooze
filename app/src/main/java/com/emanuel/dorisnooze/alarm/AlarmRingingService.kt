@@ -101,7 +101,7 @@ class AlarmRingingService : Service() {
             )
             setDataSource(applicationContext, uri)
             isLooping = true
-            setVolume(0.3f, 0.3f)
+            setVolume(START_VOLUME, START_VOLUME)
             prepare()
             start()
         }
@@ -114,7 +114,7 @@ class AlarmRingingService : Service() {
         rampJob = scope.launch {
             val steps = (rampSeconds * 2).coerceAtLeast(1)
             for (i in 1..steps) {
-                val v = (0.3f + 0.7f * i / steps).coerceAtMost(1f)
+                val v = (START_VOLUME + (1f - START_VOLUME) * i / steps).coerceAtMost(1f)
                 mediaPlayer?.setVolume(v, v)
                 delay(500)
             }
@@ -177,6 +177,7 @@ class AlarmRingingService : Service() {
 
     companion object {
         private const val NOTIFICATION_ID = 42
+        private const val START_VOLUME = 0.7f
         const val ACTION_STOP = "com.emanuel.dorisnooze.ACTION_STOP"
 
         private val _ringingAlarmId = MutableStateFlow<Long?>(null)
