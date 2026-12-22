@@ -14,11 +14,11 @@ val localProperties = Properties().apply {
 }
 
 android {
-    namespace = "com.emanuel.dorisnooze"
+    namespace = "com.dorisnooze.app"
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.emanuel.dorisnooze"
+        applicationId = "com.dorisnooze.app"
         minSdk = 26
         targetSdk = 35
         versionCode = 1

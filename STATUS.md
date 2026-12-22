@@ -12,6 +12,10 @@
 - Oito tarefas: matemática, memória, abanar, escrever uma frase, ler um QR,
   foto do sítio, foto da cama feita e exercício com contagem pela câmara.
 
+- 2026-12-22: identificador da app mudado para `com.dorisnooze.app`. Compila;
+  ainda não foi testado num telemóvel. O Android trata-a como uma app nova: é
+  preciso voltar a criar os alarmes e desinstalar a versão antiga.
+
 ## Limites conhecidos
 
 - As fotos do sítio e da cama são por confiança, sem reconhecimento de imagem.
